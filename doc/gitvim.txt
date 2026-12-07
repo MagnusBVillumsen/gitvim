@@ -1,0 +1,285 @@
+*gitvim.txt*  Worktrees, commits, diffs and GitHub in Neovim
+
+==============================================================================
+CONTENTS                                                     *gitvim-contents*
+
+  1. Introduction ........................................ |gitvim-intro|
+  2. Setup ............................................... |gitvim-setup|
+  3. Worktrees ........................................... |gitvim-worktrees|
+  4. Commits and comparisons ............................. |gitvim-compare|
+  5. Views ............................................... |gitvim-views|
+  6. GitHub documents .................................... |gitvim-github|
+  7. Pull request review ................................. |gitvim-review|
+  8. Auto-reload ......................................... |gitvim-watch|
+  9. Commands ............................................ |gitvim-commands|
+ 10. Keys ................................................ |gitvim-keys|
+ 11. Configuration ....................................... |gitvim-config|
+ 12. Highlights .......................................... |gitvim-highlights|
+
+==============================================================================
+1. INTRODUCTION                                                 *gitvim-intro*
+
+gitvim finds and switches between worktrees, lists commits so you can pick
+what to compare, shows comparisons inline or side by side, and works with
+GitHub issues, pull requests, discussions and reviews through `gh`.
+
+Requirements: Neovim 0.11+, git. GitHub features need `gh` logged in. `fd`
+speeds up worktree discovery but is optional. Pickers use |vim.ui.select()|.
+
+==============================================================================
+2. SETUP                                                        *gitvim-setup*
+
+>lua
+  require('gitvim').setup()
+<
+The |:Gitvim| command exists before setup; keys, auto-reload, the tabline
+and highlights are set up by `setup()`.
+
+==============================================================================
+3. WORKTREES                                                *gitvim-worktrees*
+
+`<leader>gw` (|:Gitvim| worktree) searches the current tab's directory for
+git repositories up to `worktree.depth` levels deep and adds every worktree
+of each repository, also those outside the directory. The list is grouped by
+repository and shows the branch, uncommitted changes (●) and commits
+ahead/behind the upstream (↑ ↓).
+
+Choosing a worktree switches the current tab with |:tcd|, or goes to the tab
+already on it. The tab is reused when it only holds an empty buffer
+(`worktree.reuse_empty_tab`); otherwise a new tab opens. The file you had
+open is opened at the same path in the new worktree if it exists there.
+
+`:Gitvim worktree add [branch] [path]` creates a worktree (asking for what is
+missing) and `:Gitvim worktree remove` removes the current one after asking.
+
+                                                         *gitvim.statusline()*
+require('gitvim').statusline({opts})
+    "repo › worktree" for the current tab, or "repo" in the main worktree,
+    or "" outside git. `opts.icon` replaces the icon (default a nerd-font
+    icon when |g:have_nerd_font| is set).
+
+With `worktree.tabline` the tabline names each tab after its worktree.
+
+==============================================================================
+4. COMMITS AND COMPARISONS                                    *gitvim-compare*
+
+Every view shows a comparison of two sides: a commit or tree on the left,
+and a commit or the working tree on the right. When the right side is the
+working tree the real files are shown and can be edited, and the diff
+updates live.
+
+`<leader>gl` (|:Gitvim| log) opens the commit list. Keys in the list:
+
+  <CR>   show the commit in the default view (`diff.view`)
+  i      show the commit inline
+  s      show the commit side by side
+  v      mark a commit; on a second commit, show the range covering both
+  m      the commit compared with the working tree (incl. uncommitted)
+  M      the whole branch since main/master
+  b      compare a branch or ref with the commit
+  y      copy the hash
+  o      open the commit on GitHub
+  a      toggle all branches
+  R      refresh
+  q      close
+  g?     help
+
+`<leader>gm` shows everything changed since the branch left main/master
+(merge-base to working tree). |:Gitvim| compare takes a spec:
+
+  A..B       from A to B
+  A...B      from the merge-base of A and B to B
+  A..        from A to the working tree
+  rev        one commit against its parent
+  (none)     uncommitted changes
+
+==============================================================================
+5. VIEWS                                                        *gitvim-views*
+
+Review tab ~
+Commits, ranges and PRs open in a new tab with a panel of changed files on
+the left. In the panel:
+
+  <CR>   open the file           o   preview it, keep the cursor in the panel
+  s      inline / side by side   x   show/hide removed lines
+  R      refresh                 q   close the tab
+  g?     help (PR reviews add their own keys)
+
+`]f`/`[f` move between files and `]h`/`[h` between hunks.
+
+Inline ~
+Added and changed lines are highlighted, changed words more strongly, and
+removed lines are shown above as virtual lines with syntax highlighting.
+`<leader>go` hides and shows the removed lines without leaving the diff.
+
+Side by side ~
+`<leader>gs` toggles between inline and side by side, which uses
+|diff-mode| with the old side on the left.
+
+In place ~
+`<leader>gv` toggles an inline diff of the working tree against HEAD in the
+normal buffers, and `<leader>gD` picks what to compare against instead (a
+branch, a commit from the log, or the merge-base with main). `<leader>gf`
+lists the changed files.
+
+==============================================================================
+6. GITHUB DOCUMENTS                                            *gitvim-github*
+
+`<leader>gi`, `<leader>gp` and `<leader>gn` list issues, pull requests and
+discussions of the current repository, with an entry to create a new one.
+The chosen one opens as a markdown buffer:
+
+  # Title
+  ## info line (number, state, author, labels, checks, …)
+  ## Description
+  ## @author · date              one section per comment or review
+  ### @author · date             replies and review-thread comments
+  ## ✚ New comment
+
+Edit the title, the description or your own comments (marked ✎) and |:w|
+saves only the sections that changed. Text written below "New comment" is
+posted on |:w|. Do not edit the `#` header lines; |:e| reloads.
+
+Keys in a document:
+
+  <leader>ga   reply to the comment or thread under the cursor
+  <leader>gX   delete your comment under the cursor
+  <leader>gz   resolve/unresolve the review thread under the cursor
+  <leader>gr   review the PR          <leader>gR   submit the review
+  gx           open in the browser
+  <leader>g.   all actions: labels, assignees, close/reopen, merge,
+               draft/ready, reviewers, checks, checkout, answer, …
+
+Checkout offers a new worktree (`<repo>-prN` in the repository's
+`worktrees/` directory when it has one) or the current one.
+
+`:Gitvim issue new`, `:Gitvim pr new` and `:Gitvim discussion new` open an
+empty document; |:w| creates it. For a PR the current branch is pushed first
+if needed, and a description starting with the line "draft" makes a draft.
+
+==============================================================================
+7. PULL REQUEST REVIEW                                         *gitvim-review*
+
+`<leader>gr` picks a PR (or reviews the open PR document) and opens a review
+tab with the diff against the merge-base. When the PR is checked out in the
+current worktree the real files are used, so edits and live updates work.
+Existing review threads are shown inline; resolved threads are folded to
+one line.
+
+  <leader>gc   comment on the line or visual selection
+  <leader>gS   suggest a change (a ```suggestion block with the lines)
+  <leader>ga   reply to the thread under the cursor
+  <leader>gz   resolve/unresolve it
+  <leader>ge   edit your pending comment, or your last comment in a thread
+  <leader>gX   delete it
+  <leader>gR   submit: comment, approve or request changes, with a body
+
+New comments are pending until submitted and are kept across restarts in
+`state_dir`. Comments must be within the diff (changed lines or up to three
+lines around them). Panel keys added in a PR review:
+
+  v      mark the file viewed/unviewed on GitHub
+  S      submit          T   list threads     P   list pending comments
+  gr     reload threads
+
+==============================================================================
+8. AUTO-RELOAD                                                  *gitvim-watch*
+
+With `watch.enabled` buffers reload when their file changes on disk,
+without relying on focus events. A buffer with unsaved changes is never
+reloaded; you are warned once instead. `:Gitvim reload` reloads the current
+buffer, `:Gitvim reload!` discards its changes, and `:Gitvim diskdiff` shows
+the unsaved changes against the file on disk.
+
+==============================================================================
+9. COMMANDS                                                  *gitvim-commands*
+
+                                                                     *:Gitvim*
+:Gitvim {sub} [args]
+    worktree [dir]                  pick a worktree
+    worktree add [branch] [path]    create one
+    worktree remove                 remove the current one
+    log [args]                      commit list (`--all`, `%`)
+    diff [rev]                      toggle the in-place diff, or against rev
+    base                            pick what the in-place diff compares to
+    main                            changes since main/master
+    old                             show/hide removed lines
+    split                           side by side
+    files                           changed files
+    compare [spec]                  see |gitvim-compare|
+    review [n|spec]                 review a PR, or compare spec
+    submit                          submit the PR review
+    comment / suggest               on the line or [range]
+    reply / resolve / edit / delete
+    issue [n|new|mine|closed]
+    pr [n|new|mine|review|closed]
+    discussion [n|new]
+    reload[!]                       reload the buffer from disk
+    diskdiff                        unsaved changes against disk
+
+==============================================================================
+10. KEYS                                                         *gitvim-keys*
+
+Defaults, set under `keys` in |gitvim-config|. `false` turns a key off and
+`keys = false` turns all of them off.
+
+  worktree     <leader>gw     issues       <leader>gi
+  log          <leader>gl     prs          <leader>gp
+  main         <leader>gm     discussions  <leader>gn
+  base         <leader>gD     review       <leader>gr
+  diff         <leader>gv     submit       <leader>gR
+  old          <leader>go     comment      <leader>gc
+  split        <leader>gs     suggest      <leader>gS
+  files        <leader>gf     reply        <leader>ga
+  next_hunk    ]h             resolve      <leader>gz
+  prev_hunk    [h             edit         <leader>ge
+  next_file    ]f             delete       <leader>gX
+  prev_file    [f             actions      <leader>g.
+
+`]h`/`[h` fall back to gitsigns, or |]c|/|[c|, when no diff is shown.
+
+==============================================================================
+11. CONFIGURATION                                              *gitvim-config*
+
+>lua
+  require('gitvim').setup {
+    worktree = {
+      depth = 5,             -- how deep to look for repositories
+      exclude = { 'node_modules', '.direnv', 'vendor', '.venv',
+                  'target', 'dist', 'build' },
+      tabline = true,        -- name tabs after their worktree
+      reuse_empty_tab = true,
+      status = true,         -- dirty and ahead/behind in the picker
+    },
+    diff = {
+      old = true,            -- show removed lines
+      view = 'inline',       -- or 'split'
+      interval = 2000,       -- ms between working-tree refreshes (0 = off)
+      debounce = 150,
+      autoread = true,
+      word = true,           -- word diff
+      syntax = true,         -- syntax in removed lines
+      signs = true,
+      max_bytes = 1048576,   -- larger files are not diffed
+      panel_width = 40,
+    },
+    watch = { enabled = true, debounce = 100, max = 256, poll = 3000 },
+    log = { max = 1000, graph = true },
+    gh = { bin = 'gh', remote = 'origin', limit = 100 },
+    state_dir = nil,         -- stdpath('state') .. '/gitvim'
+  }
+<
+==============================================================================
+12. HIGHLIGHTS                                             *gitvim-highlights*
+
+Defined with `default = true` (separate colors for light and dark
+backgrounds) and redefined on |ColorScheme|:
+
+  GitvimAdd  GitvimAddText  GitvimAddSign          added lines and words
+  GitvimDelete  GitvimDeleteText  GitvimDeleteSign removed lines and words
+  GitvimStatusA  GitvimStatusM  GitvimStatusD      panel file status
+  GitvimPanelHeader  GitvimPanelCurrent  GitvimMark
+  GitvimThread  GitvimThreadResolved  GitvimPending  review threads
+  GitvimComment  GitvimCommentSign
+
+ vim:tw=78:ts=8:ft=help:norl:

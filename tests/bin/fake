@@ -1,0 +1,38 @@
+#!/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh
+# Fake CLI for tests: records argv and replies with canned output.
+# Reply files live in $GITVIM_FAKE_DIR/reply/<name>.*: line 1 is a shell
+# glob matched against the joined args (plus the content of input files),
+# line 2 the exit code, the rest stdout.
+name=$(basename "$0")
+dir=${GITVIM_FAKE_DIR:?GITVIM_FAKE_DIR is not set}
+mkdir -p "$dir/log"
+id=$(date +%s%N)-$$
+printf '%s\0' "$name" "$@" > "$dir/log/$id"
+prev=
+extra=
+for a in "$@"; do
+  case "$prev" in
+    --input|--comments-file|--body-file)
+      f="$dir/log/$id.${prev#--}"
+      if [ "$a" = - ]; then cat > "$f"; else cp "$a" "$f"; fi
+      extra="$extra $(cat "$f")"
+      ;;
+  esac
+  prev=$a
+done
+if [ "$1 $2" = "pr checkout" ] && [ -n "$GITVIM_FAKE_CHECKOUT" ]; then
+  git checkout -q "$GITVIM_FAKE_CHECKOUT" || exit 1
+fi
+key="$*$extra"
+for f in "$dir"/reply/"$name".*; do
+  [ -f "$f" ] || continue
+  pat=$(sed -n 1p "$f")
+  # shellcheck disable=SC2254
+  case "$key" in
+    $pat)
+      sed -n '3,$p' "$f"
+      exit "$(sed -n 2p "$f")"
+      ;;
+  esac
+done
+exit 0

@@ -1,0 +1,6 @@
+{
+  "runtime.version": "LuaJIT",
+  "diagnostics.globals": ["vim", "describe", "it", "before_each", "eq", "ok"],
+  "workspace.library": ["$VIMRUNTIME/lua"],
+  "workspace.checkThirdParty": false
+}
