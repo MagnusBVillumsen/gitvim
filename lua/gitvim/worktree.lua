@@ -62,6 +62,18 @@ local function real(path)
   return vim.uv.fs_realpath(path) or path
 end
 
+--- A submodule's main worktree is listed as its gitdir (.git/modules/x);
+--- the checkout is its toplevel.
+---@param path string
+---@return string?
+local function checkout(path)
+  if not path:find('/.git/', 1, true) and not vim.endswith(path, '/.git') then
+    return path
+  end
+  local top = git.ok(path, { 'rev-parse', '--show-toplevel' })
+  return top ~= '' and top or nil
+end
+
 --- Every worktree of every repository below dir, plus the worktrees of the
 --- repository dir is in. Worktrees outside dir are included when they belong
 --- to a repository found inside it.
@@ -86,12 +98,13 @@ function M.discover(dir)
   for _, c in ipairs(order) do
     local repo = git.repo_name(c)
     for _, w in ipairs(git.worktrees(commons[c])) do
-      local key = real(w.path)
-      if not w.bare and not seen[key] then
+      local path = not w.bare and checkout(w.path)
+      local key = path and real(path)
+      if path and key and not seen[key] then
         seen[key] = true
         res[#res + 1] = {
-          path = w.path,
-          name = vim.fs.basename(w.path),
+          path = path,
+          name = vim.fs.basename(path),
           repo = repo,
           common = c,
           branch = w.branch,

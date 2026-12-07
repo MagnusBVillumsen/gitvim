@@ -39,6 +39,21 @@ describe('worktree', function()
     ok(worktree.format(trees[3]):find('proj › proj-feat  [feat]', 1, true), worktree.format(trees[3]))
   end)
 
+  it('lists a submodule by its checkout, not its gitdir', function()
+    local base, proj = layout()
+    local lib = base .. '/lib'
+    vim.fn.mkdir(lib, 'p')
+    h.sh('git init -q && git commit -q --allow-empty -m init', lib)
+    h.sh('git -c protocol.file.allow=always submodule add -q ' .. lib .. ' sub && git commit -q -m sub', proj)
+    local paths = vim.tbl_map(function(t)
+      return t.path
+    end, worktree.discover(proj))
+    ok(vim.tbl_contains(paths, proj .. '/sub'), vim.inspect(paths))
+    for _, p in ipairs(paths) do
+      ok(not p:find('/.git/', 1, true), p)
+    end
+  end)
+
   it('fills dirty and ahead counts', function()
     local base, _, feat = layout()
     h.write(feat, { ['x.txt'] = 'x' })
